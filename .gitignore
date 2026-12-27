@@ -40,3 +40,12 @@ __pycache__/
 # 控制端产物
 /build/age-apk/
 /build/age-apk-debug.keystore
+
+# 本地/厂商产物：不随仓库分发
+/kernel
+/images/
+/abl/
+/gunyah/
+/nxhyp-rooT/
+/metadata/
+/*.img

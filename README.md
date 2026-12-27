@@ -182,6 +182,28 @@ AGE 不需要经过 Linux 就能读写物理内存：resident 在启动时把 DR
 
 ---
 
+## 许可证
+
+本项目以 **GNU General Public License v3.0** 发布，全文见 [LICENSE](LICENSE)。
+
+```
+AGE (Arrogance) — independent EL1 runtime for ARM64 Android devices
+Copyright (C) 2026 the AGE contributors
+
+This program is free software: you can redistribute it and/or modify it under
+ the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE.  See the GNU General Public License for more details.
+```
+
+第三方代码保留各自原来的许可证（`third_party/monocypher` 为 CC0/BSD-2-Clause，
+`rust/` 下的 crate 使用 GPL-3.0-or-later）。
+
+---
+
 ## 免责声明
 
 本项目直接操作内核加载流程与物理内存，仅用于你自己拥有的设备与授权环境。修改启动流程、写物理内存都可能造成设备无法启动或数据损坏；请始终使用临时 `fastboot boot`，并在动手前确认可以硬件复位。
