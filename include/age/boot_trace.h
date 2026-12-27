@@ -119,13 +119,23 @@ static inline void age_boot_trace_append(struct age_boot_trace *trace,
 
     if (!age_boot_trace_valid(trace))
         return;
-    sequence = __atomic_fetch_add(&trace->next_sequence, 1U, __ATOMIC_RELAXED);
+    /*
+     * outer_main() and age_main() execute on the boot CPU with the MMU off
+     * (SCTLR_EL1.M == 0), where ARMv8 treats all accesses as Device-nGnRnE.
+     * Exclusive load/store (ldxr/stxr) on Device-nGnRnE is CONSTRAINED
+     * UNPREDICTABLE and spins forever on Qualcomm Oryon (SM8750).  The boot
+     * trace is single-writer, so plain non-exclusive accesses plus a release
+     * fence preserve ordering without exclusive monitors.
+     */
+    sequence = trace->next_sequence;
     if (sequence == 0U || sequence == ~(uint64_t)0) {
-        __atomic_store_n(&trace->next_sequence, 2U, __ATOMIC_RELAXED);
         sequence = 1U;
+        trace->next_sequence = 2U;
+    } else {
+        trace->next_sequence = sequence + 1U;
     }
     record = &trace->records[(sequence - 1U) % AGE_BOOT_TRACE_CAPACITY];
-    __atomic_store_n(&record->sequence, 0U, __ATOMIC_RELAXED);
+    record->sequence = 0U;
     record->generation = trace->generation;
     record->counter = counter;
     record->detail0 = detail0;
@@ -135,9 +145,7 @@ static inline void age_boot_trace_append(struct age_boot_trace *trace,
     __atomic_thread_fence(__ATOMIC_RELEASE);
     __atomic_store_n(&record->sequence, sequence, __ATOMIC_RELEASE);
     if (sequence > AGE_BOOT_TRACE_CAPACITY)
-        __atomic_store_n(&trace->dropped_records,
-                         sequence - AGE_BOOT_TRACE_CAPACITY,
-                         __ATOMIC_RELAXED);
+        trace->dropped_records = sequence - AGE_BOOT_TRACE_CAPACITY;
 }
 
 #endif
