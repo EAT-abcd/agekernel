@@ -5,7 +5,7 @@
 - **模块开发者**：写一个 `.xox`，装进 AGE 里跑；
 - **控制端开发者**：写 APK / 脚本，通过 IPC 控制 AGE、装载模块、读写内存。
 
-文中所有结构体都在 `include/age/` 下，字段顺序即 ABI 布局，不要自行调整顺序或插入字段。版本号是 `age_version(major, minor) = (major << 16) | minor`，当前 ABI 为 **4.11**（`0x0004000B`）。
+文中所有结构体都在 `include/age/` 下，字段顺序即 ABI 布局，不要自行调整顺序或插入字段。版本号是 `age_version(major, minor) = (major << 16) | minor`，当前 ABI 为 **4.12**（`0x0004000C`）。
 
 ---
 
@@ -183,7 +183,7 @@ age_status_t age_xox_entry(const struct age_xox_runtime *runtime,
 | `service_call(ctx, ref, method_id, req, req_size, resp, resp_size)` | 同步调用 |
 | `query_interface(ctx, uuid, out)` | 查询接口版本 |
 
-`struct age_service_descriptor { uuid; interface_version; flags; required_capabilities; }`，`interface_version` 的主版本号不能为 0。方法描述符：
+`name` 与 `description` 字段**必填**，否则发布返回 `AGE_EINVAL`。`name` ≤ 31 字节（方法/接口名），`description` ≤ 95 字节，写清作用与调用方式；两者会经 `AGE_IPC_SERVICE_LIST` 透传到控制平面，并在导出 API 文档时原样输出。方法描述符：
 
 ```c
 struct age_method_descriptor {

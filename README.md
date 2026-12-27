@@ -43,15 +43,6 @@ AGE 是一个运行在独立 CPU 上的 EL1 执行环境，在 Android 内核启
 
 ## 快速开始
 
-### 0. 先准备两个外部文件（仓库不收录）
-
-AGE 本身不包含任何厂商二进制，构建前需要自备：
-
-- **内核镜像**：从目标设备的 `boot.img` 中解出的 kernel，放到仓库根目录命名为 `kernel`
-  （或改 `platforms/<dev>.mk` 里的 `KERNEL_IMAGE` 指向它）。
-  缺失时 `make` 会直接报错并提示路径。
-- **打包用的 stock boot.img**：只在 `unsigned-boot` 步骤需要，作为重打包模板（`BOOT_TEMPLATE`）。
-
 ### 1. 构建固件
 
 ```bash
