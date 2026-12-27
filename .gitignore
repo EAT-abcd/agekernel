@@ -49,3 +49,12 @@ __pycache__/
 /nxhyp-rooT/
 /metadata/
 /*.img
+
+# 本地备份与构建产物
+/.git.bootloader-backup/
+/.build/
+/.github/
+/host/android-agent/
+/host/linux-6.12/lkm/
+/host/pkvm-el2/
+/图标.jpg
