@@ -57,7 +57,7 @@ CFLAGS := -std=gnu11 -O2 -Wall -nostdlib -ffreestanding
 CFLAGS += -fno-stack-protector -fomit-frame-pointer -fno-exceptions
 CFLAGS += -fno-builtin -I. -Iinclude
 CFLAGS += -Ithird_party/monocypher/src -Ithird_party/monocypher/src/optional
-CFLAGS += -march=armv8-a+crc+crypto -mstrict-align
+CFLAGS += -march=armv8-a+crc+crypto -mstrict-align -mgeneral-regs-only
 CFLAGS += -fno-pic -fno-pie
 CFLAGS += -MMD -MP
 CFLAGS += $(TOOLCHAIN_CFLAGS)

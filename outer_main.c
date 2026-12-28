@@ -84,6 +84,39 @@ static void outer_trace(uint32_t stage, int32_t status,
 static void outer_fail(uint32_t error, uint64_t detail0, uint64_t detail1)
 {
     outer_trace(AGE_BOOT_STAGE_FAILURE, -(int32_t)error, detail0, detail1);
+#if AGE_FAILOVER_TO_LINUX
+    {
+        uint64_t base = (uint64_t)firmware_start;
+        const uint8_t *manifest = (const uint8_t *)(base + OUTER_SIZE);
+        uint32_t hook_word = age_load_le32(
+            manifest + AGE_FIRMWARE_KERNEL_HOOK_WORD_OFFSET);
+        uint32_t hook_offset = age_load_le32(
+            manifest + AGE_FIRMWARE_KERNEL_HOOK_OFFSET_OFFSET);
+
+        if (age_load_le64(manifest + AGE_FIRMWARE_MAGIC_OFFSET) ==
+                AGE_FIRMWARE_MAGIC &&
+            (hook_offset == 0U || hook_offset == 4U) &&
+            (hook_word >> 26) == 0x05U && dtb_addr != 0U) {
+            *(volatile uint32_t *)(uintptr_t)(KERNEL_BASE_ADDR + hook_offset) =
+                hook_word;
+            (void)age_sync_instruction_range(KERNEL_BASE_ADDR,
+                                             AGE_ARM64_IMAGE_HEADER_SIZE);
+            __asm__ volatile(
+                "msr daifset, #0xf\n"
+                "dsb sy\n"
+                "isb\n"
+                "mov x0, %[dtb]\n"
+                "mov x1, #0\n"
+                "mov x2, #0\n"
+                "mov x3, #0\n"
+                "br  %[entry]\n"
+                :: [dtb] "r" (dtb_addr),
+                   [entry] "r" ((uint64_t)KERNEL_BASE_ADDR)
+                : "x0", "x1", "x2", "x3", "memory"
+            );
+        }
+    }
+#endif
     outer_halt();
 }
 
