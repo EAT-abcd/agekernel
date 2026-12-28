@@ -24,6 +24,8 @@ import java.util.concurrent.TimeUnit;
  */
 final class AgeBridge {
     static final String DEVICE_PATH = "/data/local/tmp/age_bridge";
+    static final String RINGMAP_ASSET = "age_ring_map.ko";
+    static final String RINGMAP_PATH = "/data/local/tmp/age/age_ring_map.ko";
     private static final int TIMEOUT_SECONDS = 20;
 
     /** 一次 su 执行的结果。 */
@@ -122,15 +124,48 @@ final class AgeBridge {
         return "";
     }
 
-    /** 部署 bridge：把 asset 复制到自己的缓存目录，再由 root 搬到 /data/local/tmp。 */
+    /** 部署 bridge：把 asset 复制到缓存目录，由 root 搬到 /data/local/tmp，并确保内核模块已加载。 */
     void deploy() throws IOException {
         File cached = new File(context.getCacheDir(), "age_bridge");
-        copyAsset("age_bridge", cached);
+        copyAsset("age_bridge", cached, true);
         String command = "cp '" + cached.getAbsolutePath() + "' " + DEVICE_PATH
                 + " && chmod 755 " + DEVICE_PATH;
         Result result = su(command);
         if (!result.ok()) {
             throw new IOException(result.output.trim());
+        }
+        ensureRingMap();
+    }
+
+    boolean ringMapLoaded() {
+        return su("grep -q '233 msm_smem' /proc/devices && echo yes").output.contains("yes");
+    }
+
+    /** 检查 233 msm_smem 设备是否已注册；若重启后未加载则自动释放并 insmod age_ring_map.ko。 */
+    void ensureRingMap() throws IOException {
+        if (ringMapLoaded()) {
+            return;
+        }
+        if (hasAsset(RINGMAP_ASSET)) {
+            File cachedKo = new File(context.getCacheDir(), RINGMAP_ASSET);
+            copyAsset(RINGMAP_ASSET, cachedKo, false);
+            Result stage = su("mkdir -p /data/local/tmp/age && cp '"
+                    + cachedKo.getAbsolutePath() + "' " + RINGMAP_PATH
+                    + " && chmod 644 " + RINGMAP_PATH);
+            if (!stage.ok()) {
+                throw new IOException("释放内核模块失败：" + stage.output.trim());
+            }
+        }
+        Result check = su("test -f " + RINGMAP_PATH + " && echo yes");
+        if (!check.output.contains("yes")) {
+            throw new IOException("缺少内核模块 " + RINGMAP_PATH);
+        }
+        Result load = su("insmod " + RINGMAP_PATH);
+        if (!load.ok() && !ringMapLoaded()) {
+            throw new IOException("insmod 失败：" + load.output.trim());
+        }
+        if (!ringMapLoaded()) {
+            throw new IOException("age_ring_map.ko 已加载但未发现 233 msm_smem");
         }
     }
 
@@ -454,7 +489,15 @@ final class AgeBridge {
         }
     }
 
-    private void copyAsset(String name, File target) throws IOException {
+    private boolean hasAsset(String name) {
+        try (InputStream ignored = context.getAssets().open(name)) {
+            return true;
+        } catch (IOException error) {
+            return false;
+        }
+    }
+
+    private void copyAsset(String name, File target, boolean executable) throws IOException {
         try (InputStream input = context.getAssets().open(name);
              OutputStream output = new FileOutputStream(target)) {
             byte[] buffer = new byte[64 * 1024];
@@ -463,7 +506,7 @@ final class AgeBridge {
                 output.write(buffer, 0, read);
             }
         }
-        if (!target.setExecutable(true)) {
+        if (executable && !target.setExecutable(true)) {
             throw new IOException("无法设置 bridge 可执行权限");
         }
     }

@@ -49,5 +49,6 @@
     <string name="upload_failed">Upload failed</string>
     <string name="uninstall_failed">Uninstall failed</string>
     <string name="deploy_failed">Deploy failed</string>
+    <string name="root_denied">root access denied</string>
     <string name="not_connected">AGE not connected</string>
 </resources>
