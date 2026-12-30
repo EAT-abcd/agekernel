@@ -159,13 +159,6 @@ public final class MainActivity extends Activity {
         TextView title = kit.bold(getString(R.string.app_title), 27f, Ui.TEXT);
         title.setLetterSpacing(0.12f);
         brand.addView(title);
-        TextView subtitle = kit.text(getString(R.string.app_subtitle), 12f, Ui.MUTED);
-        LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        subParams.topMargin = kit.dp(4);
-        subtitle.setLayoutParams(subParams);
-        brand.addView(subtitle);
         bar.addView(brand, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -352,15 +345,6 @@ public final class MainActivity extends Activity {
         body.addView(headline);
 
         if (lastStatus != null) {
-            TextView hint = kit.text(getString(R.string.status_connected_hint),
-                    12.5f, Ui.MUTED);
-            LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            hintParams.topMargin = kit.dp(7);
-            hint.setLayoutParams(hintParams);
-            body.addView(hint);
-
             LinearLayout rowOne = kit.horizontal();
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -412,16 +396,6 @@ public final class MainActivity extends Activity {
         bootHeader.addView(kit.chip(getString(R.string.bootpatch_no_root),
                 Ui.OK, Ui.OK_BG));
         bootBody.addView(bootHeader);
-
-        TextView bootHint = kit.text(getString(R.string.bootpatch_hint),
-                12.5f, Ui.MUTED);
-        bootHint.setLineSpacing(0f, 1.15f);
-        LinearLayout.LayoutParams bootHintParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        bootHintParams.topMargin = kit.dp(9);
-        bootHint.setLayoutParams(bootHintParams);
-        bootBody.addView(bootHint);
 
         String stateText = bootPatchStatus.isEmpty()
                 ? getString(R.string.bootpatch_idle) : bootPatchStatus;
@@ -534,7 +508,6 @@ public final class MainActivity extends Activity {
         LinearLayout body = kit.cardBody(toolbar, null);
         body.addView(kit.title(getString(R.string.stored_modules, stored), 14.5f));
         if (stored > 0) {
-            body.addView(kit.text(getString(R.string.restore_hint), 12f, Ui.MUTED));
             LinearLayout actions = kit.horizontal();
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,

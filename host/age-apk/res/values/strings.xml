@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_title">AGE</string>
-    <string name="app_subtitle">EL1 runtime console</string>
     <string name="app_badge">EL1</string>
     <string name="nav_home">Home</string>
     <string name="nav_modules">Modules</string>
@@ -9,7 +8,6 @@
 
     <string name="state_running">AGE running</string>
     <string name="state_disconnected">AGE not connected</string>
-    <string name="status_connected_hint">Resident is active and accepting requests.</string>
 
     <string name="label_abi">ABI</string>
     <string name="label_generation">Boot generation</string>
@@ -33,7 +31,6 @@
 
     <string name="card_bootpatch">Boot patch</string>
     <string name="bootpatch_no_root">no root</string>
-    <string name="bootpatch_hint">Select a stock boot.img. The AGE image is patched on this device and saved to Download; root is not required.</string>
     <string name="action_patch_boot">Select boot.img and patch</string>
     <string name="bootpatch_idle">No boot image selected</string>
     <string name="bootpatch_working">Patching boot.img…</string>
@@ -45,7 +42,6 @@
     <string name="fab_install">Install and run</string>
     <string name="stored_modules">Stored modules: %1$d</string>
     <string name="action_restore">Reload all</string>
-    <string name="restore_hint">Stored modules are reloaded automatically after AGE restarts.</string>
 
     <string name="api_native">Native API</string>
     <string name="api_xox">XOX runtime API</string>
