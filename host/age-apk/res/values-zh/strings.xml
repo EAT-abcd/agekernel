@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_title">AGE</string>
+    <string name="app_subtitle">独立 EL1 运行时控制台</string>
+    <string name="app_badge">EL1</string>
     <string name="nav_home">首页</string>
     <string name="nav_modules">模块</string>
     <string name="nav_apis">接口</string>
 
     <string name="state_running">AGE 运行中</string>
     <string name="state_disconnected">未连接 AGE</string>
+    <string name="status_connected_hint">常驻体已就绪，可加载模块和管理服务。</string>
 
     <string name="label_abi">ABI</string>
     <string name="label_generation">启动代次</string>
@@ -27,6 +30,15 @@
     <string name="value_missing">未部署</string>
     <string name="action_deploy">部署 bridge</string>
     <string name="action_refresh">刷新</string>
+
+    <string name="card_bootpatch">修补 boot</string>
+    <string name="bootpatch_no_root">无需 root</string>
+    <string name="bootpatch_hint">选择一个原厂 boot.img，本机会生成 AGE boot 镜像并保存到 Download，全程不需要 root。</string>
+    <string name="action_patch_boot">选择 boot.img 并修补</string>
+    <string name="bootpatch_idle">尚未选择 boot 镜像</string>
+    <string name="bootpatch_working">正在修补 boot.img…</string>
+    <string name="bootpatch_done">已保存到 %1$s</string>
+    <string name="bootpatch_failed">修补失败：%1$s</string>
 
     <string name="modules_empty">暂无模块</string>
     <string name="action_uninstall">卸载</string>
