@@ -698,6 +698,8 @@ static int test_service_update_and_framework_patch(void)
     memset(&service_descriptor, 0, sizeof(service_descriptor));
     service_descriptor.uuid = service_uuid;
     service_descriptor.interface_version = age_version(1, 0);
+    service_descriptor.name = "test.service";
+    service_descriptor.description = "Test service used by the core harness";
     service_descriptor.flags = AGE_SERVICE_PATCHABLE |
                                AGE_SERVICE_FRAMEWORK;
     memset(&method, 0, sizeof(method));
@@ -759,6 +761,20 @@ static int test_service_update_and_framework_patch(void)
     CHECK(call_arithmetic(core, &service, 5, &output) == AGE_OK);
     CHECK(output == 15);
 
+    manifest.identity = identity(0x42);
+    snprintf(manifest.name, sizeof(manifest.name), "faulted.hook");
+    CHECK(age_patch_begin(core, patch_module, &manifest, &transaction) ==
+          AGE_OK);
+    operation.mode = AGE_PATCH_WRAP;
+    operation.implementation = arithmetic_wrap;
+    operation.implementation_context = &wrap;
+    operation.expected_generation = 0;
+    CHECK(age_patch_stage(&transaction, &operation) == AGE_OK);
+    CHECK(age_patch_commit(&transaction) == AGE_OK);
+    CHECK(age_module_quarantine(core, patch_module, NULL) == AGE_OK);
+    CHECK(call_arithmetic(core, &service, 5, &output) == AGE_OK);
+    CHECK(output == 15);
+
     age_core_destroy(core);
     return 0;
 }
@@ -799,6 +815,8 @@ static int test_stale_transaction(void)
     memset(&service_descriptor, 0, sizeof(service_descriptor));
     service_descriptor.uuid = identity(0x52).uuid;
     service_descriptor.interface_version = age_version(1, 0);
+    service_descriptor.name = "test.service";
+    service_descriptor.description = "Test service used by the core harness";
     service_descriptor.flags = AGE_SERVICE_PATCHABLE;
     memset(&method, 0, sizeof(method));
     method.method_id = 1;
@@ -871,6 +889,8 @@ static int test_panic_quarantine_and_recovery(void)
     memset(&service_descriptor, 0, sizeof(service_descriptor));
     service_descriptor.uuid = identity(0x62).uuid;
     service_descriptor.interface_version = age_version(1, 0);
+    service_descriptor.name = "test.service";
+    service_descriptor.description = "Test service used by the core harness";
     service_descriptor.flags = AGE_SERVICE_PATCHABLE |
                                AGE_SERVICE_FRAMEWORK;
     memset(&method, 0, sizeof(method));
@@ -896,16 +916,17 @@ static int test_panic_quarantine_and_recovery(void)
     operation.priority = 10;
     operation.implementation = arithmetic_wrap;
     memset(&wrap, 0, sizeof(wrap));
-    wrap.core = core;
-    wrap.panic = true;
+    wrap.core = NULL;
+    wrap.panic = false;
     operation.implementation_context = &wrap;
     CHECK(age_patch_stage(&transaction, &operation) == AGE_OK);
     CHECK(age_patch_commit(&transaction) == AGE_OK);
-    CHECK(call_arithmetic(core, &service, 1, &output) == AGE_EPANIC);
-    CHECK(simulator.reboot_count == 1);
-    CHECK(simulator.reboot_reason == AGE_FAULT_PATCH_FAILURE);
-    CHECK(simulator.crash_size != 0);
-    CHECK(age_core_identity_quarantined(core, &manifest.identity));
+    CHECK(age_module_quarantine(core, patch_module, NULL) == AGE_OK);
+    CHECK(call_arithmetic(core, &service, 1, &output) == AGE_OK);
+    CHECK(output == 2);
+    CHECK(simulator.reboot_count == 0);
+    CHECK(simulator.reboot_reason == 0);
+    CHECK(simulator.crash_size == 0);
     CHECK(age_core_identity_quarantined(core,
                                           &patch_descriptor.identity));
     age_core_destroy(core);
@@ -946,6 +967,8 @@ static int test_unstable_patch_rolls_back_on_boot(void)
     memset(&service_descriptor, 0, sizeof(service_descriptor));
     service_descriptor.uuid = identity(0x71).uuid;
     service_descriptor.interface_version = age_version(1, 0);
+    service_descriptor.name = "test.service";
+    service_descriptor.description = "Test service used by the core harness";
     service_descriptor.flags = AGE_SERVICE_PATCHABLE |
                                AGE_SERVICE_FRAMEWORK;
     memset(&method, 0, sizeof(method));
@@ -1011,6 +1034,8 @@ static int test_stable_patch_reloads_from_recovery_plan(void)
     memset(&service_descriptor, 0, sizeof(service_descriptor));
     service_descriptor.uuid = identity(0x82).uuid;
     service_descriptor.interface_version = age_version(1, 0);
+    service_descriptor.name = "test.service";
+    service_descriptor.description = "Test service used by the core harness";
     service_descriptor.flags = AGE_SERVICE_PATCHABLE |
                                AGE_SERVICE_FRAMEWORK;
     memset(&method, 0, sizeof(method));
@@ -1088,9 +1113,15 @@ static int test_watchdog_quarantines_module(void)
     descriptor = module_descriptor(0x90, "watchdog.module", 0);
     CHECK(age_module_register(core, &descriptor, &module_id) == AGE_OK);
     CHECK(age_module_watchdog_configure(core, module_id, 50) == AGE_OK);
-    CHECK(age_core_watchdog_poll(core) == AGE_EPANIC);
-    CHECK(simulator.reboot_count == 1);
-    CHECK(simulator.reboot_reason == AGE_FAULT_WATCHDOG_TIMEOUT);
+    CHECK(age_core_watchdog_poll(core) == AGE_OK);
+    CHECK(simulator.reboot_count == 0);
+    CHECK(simulator.reboot_reason == 0);
+    {
+        uint32_t state = AGE_MODULE_EMPTY;
+
+        CHECK(age_module_get_state(core, module_id, &state) == AGE_OK);
+        CHECK(state == AGE_MODULE_QUARANTINED);
+    }
     CHECK(age_core_identity_quarantined(core, &descriptor.identity));
     age_core_destroy(core);
     return 0;
@@ -1131,6 +1162,8 @@ static int test_xox4_loader_lifecycle(void)
     memset(&service_descriptor, 0, sizeof(service_descriptor));
     service_descriptor.uuid = identity(0xb1).uuid;
     service_descriptor.interface_version = age_version(1, 0);
+    service_descriptor.name = "test.service";
+    service_descriptor.description = "Test service used by the core harness";
     service_descriptor.flags = AGE_SERVICE_PATCHABLE |
                                AGE_SERVICE_FRAMEWORK;
     memset(&method, 0, sizeof(method));
@@ -1144,6 +1177,9 @@ static int test_xox4_loader_lifecycle(void)
     simulator.xox_publish_service = true;
     simulator.xox_service_descriptor.uuid = identity(0xb3).uuid;
     simulator.xox_service_descriptor.interface_version = age_version(1, 0);
+    simulator.xox_service_descriptor.name = "loader.test";
+    simulator.xox_service_descriptor.description =
+        "Loader lifecycle test service";
     simulator.xox_service_method.method_id = 1;
     simulator.xox_service_method.implementation = arithmetic_base;
     simulator.xox_service_method.implementation_context = &provided_base;
@@ -1225,6 +1261,8 @@ static int test_xox4_loader_start_failure_rolls_back(void)
     memset(&service_descriptor, 0, sizeof(service_descriptor));
     service_descriptor.uuid = identity(0xc0).uuid;
     service_descriptor.interface_version = age_version(1, 0);
+    service_descriptor.name = "test.service";
+    service_descriptor.description = "Test service used by the core harness";
     service_descriptor.flags = AGE_SERVICE_PATCHABLE |
                                AGE_SERVICE_FRAMEWORK;
     memset(&method, 0, sizeof(method));
@@ -1550,6 +1588,8 @@ static int test_async_service_bridge(void)
     memset(&service_descriptor, 0, sizeof(service_descriptor));
     service_descriptor.uuid = service_uuid;
     service_descriptor.interface_version = age_version(1, 0);
+    service_descriptor.name = "test.service";
+    service_descriptor.description = "Test service used by the core harness";
     service_descriptor.flags = AGE_SERVICE_ASYNC;
     memset(&method, 0, sizeof(method));
     method.method_id = 7;

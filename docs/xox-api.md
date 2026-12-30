@@ -216,9 +216,15 @@ struct age_method_descriptor {
 
 线程由 resident 的调度器驱动（`age_thread_dispatch`，随主循环推进），适合做轮询型工作；不要在 `thread_create` 的回调里阻塞。
 
-### 3.10 补丁
+### 3.10 补丁与 AGE service hook
 
-`patch_begin / patch_stage / patch_commit / patch_remove`，需要 `AGE_CAP_PATCH_MODULE`。补丁以事务方式提交，失败会整体回滚；用于替换内核或模块中的指令。
+`patch_begin / patch_stage / patch_commit / patch_remove`，需要 `AGE_CAP_PATCH_MODULE`。补丁以事务方式提交，失败会整体回滚；它挂接的是 `AGE_SERVICE_PATCHABLE` 服务的方法，不是 Linux 内核 text hook。
+
+`examples/xox/hook-service/` 提供可独立加载的 XOX service-hook 模块示例：它包装 `memtest.roundtrip` 的 `echo` 方法，并发布 `age.hook.stats` 统计服务。用 `make hook-service-xox` 构建；设备上先加载 `memtest/module.xox`，再加载 `hook-service/module.xox`。卸载 hook 模块时，XOX loader 会移除该模块拥有的 patch 和服务。
+
+模块回调经过 resident guarded executor。回调异常或超时会 quarantine 该 hook 模块；service dispatcher 跳过非 ACTIVE patch layer，继续其他 layer 或原服务。该隔离不覆盖 AGE core/resident 本身，也不允许 hook 回调任意写内核代码。
+
+Linux 内核函数入口/函数指针 hook（跨 CPU rendezvous、文本写保护、指令重定位、缓存同步）尚未实现，不能把 AGE service hook 与它混为一谈。
 
 ### 3.11 内存监视
 

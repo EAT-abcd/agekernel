@@ -624,9 +624,14 @@ static age_status_t age_invoke_terminal(
     struct age_patch_layer *replacement =
         age_replacement_layer(cursor->method);
 
-    if (replacement)
-        return age_invoke_patch(cursor, replacement, NULL, NULL, request,
-                                  request_size, response, response_size);
+    if (replacement) {
+        struct age_module_slot *patch_module =
+            age_find_module(cursor->core, replacement->patch_module);
+
+        if (patch_module && patch_module->state == AGE_MODULE_ACTIVE)
+            return age_invoke_patch(cursor, replacement, NULL, NULL, request,
+                                      request_size, response, response_size);
+    }
     if (!provider || provider->state != AGE_MODULE_ACTIVE)
         return provider && provider->state == AGE_MODULE_QUARANTINED
                    ? AGE_EQUARANTINED
@@ -667,6 +672,12 @@ static age_status_t age_dispatch_next(void *next_context,
         struct age_patch_layer *layer =
             &cursor->method->layers[cursor->layer_index++];
 
+        struct age_module_slot *patch_module =
+            age_find_module(cursor->core, layer->patch_module);
+
+        /* A guarded hook fault quarantines its owner; bypass only that layer. */
+        if (!patch_module || patch_module->state != AGE_MODULE_ACTIVE)
+            continue;
         if (layer->mode == AGE_PATCH_REPLACE)
             continue;
         if (layer->mode == AGE_PATCH_BEFORE) {
@@ -674,23 +685,45 @@ static age_status_t age_dispatch_next(void *next_context,
                 cursor, layer, NULL, NULL, request, request_size, response,
                 response_size);
 
-            if (status != AGE_OK)
+            if (status != AGE_OK) {
+                struct age_module_slot *owner =
+                    age_find_module(cursor->core, layer->patch_module);
+
+                if (owner && owner->state == AGE_MODULE_QUARANTINED)
+                    continue;
                 return status;
+            }
             continue;
         }
         if (layer->mode == AGE_PATCH_AFTER) {
             age_status_t status = age_dispatch_next(
                 cursor, request, request_size, response, response_size);
 
-            if (status != AGE_OK)
+            if (status != AGE_OK) {
+                struct age_module_slot *owner =
+                    age_find_module(cursor->core, layer->patch_module);
+
+                if (owner && owner->state == AGE_MODULE_QUARANTINED)
+                    continue;
                 return status;
+            }
             return age_invoke_patch(cursor, layer, NULL, NULL, request,
                                       request_size, response, response_size);
         }
-        if (layer->mode == AGE_PATCH_WRAP)
-            return age_invoke_patch(cursor, layer, age_dispatch_next,
-                                      cursor, request, request_size, response,
-                                      response_size);
+        if (layer->mode == AGE_PATCH_WRAP) {
+            age_status_t status = age_invoke_patch(
+                cursor, layer, age_dispatch_next, cursor, request, request_size,
+                response, response_size);
+
+            if (status != AGE_OK) {
+                struct age_module_slot *owner =
+                    age_find_module(cursor->core, layer->patch_module);
+
+                if (owner && owner->state == AGE_MODULE_QUARANTINED)
+                    continue;
+            }
+            return status;
+        }
         return AGE_ECORRUPT;
     }
     return age_invoke_terminal(cursor, request, request_size, response,

@@ -73,7 +73,7 @@ static void memtest_publish(const struct age_xox_runtime *runtime,
             descriptor.uuid.bytes[index] = uuid[index];
     }
     descriptor.interface_version = 0x00010000U;
-    descriptor.flags = 0;
+    descriptor.flags = AGE_SERVICE_PATCHABLE;
     descriptor.required_capabilities = 0;
     descriptor.name = "echo";
     descriptor.description =

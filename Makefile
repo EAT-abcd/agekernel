@@ -103,7 +103,7 @@ BOOT_PAD_TO_TEMPLATE ?= 0
 BOOT_REPACK_FLAGS = $(if $(filter 1 yes true,$(BOOT_PAD_TO_TEMPLATE)),--pad-to-template-size)
 DIAGNOSTIC_PID ?= 1
 
-.PHONY: all clean check layout-check verify unsigned-boot agent rust-memory diagnostic-xox
+.PHONY: all clean check layout-check verify unsigned-boot agent rust-memory diagnostic-xox hook-service-xox
 
 all: arrogance_firmware.bin
 
@@ -113,6 +113,10 @@ agent:
 diagnostic-xox:
 	$(MAKE) -C examples/xox/diagnostic PROFILE_BIN="$(PROFILE_BIN)" \
 		DIAGNOSTIC_PID="$(DIAGNOSTIC_PID)" verify
+
+hook-service-xox:
+	$(MAKE) -C examples/xox/memtest verify
+	$(MAKE) -C examples/xox/hook-service verify
 
 # ============================================================
 # 内层壳 (inner shell) - 加载到平台配置的 Arrogance 保留区
