@@ -151,6 +151,9 @@ static int test_three_level_and_errors(void)
     CHECK(translation.page_size == 1ULL << 21);
     CHECK(age_arm64_pt_is_canonical(
         &config, ~((1ULL << 39) - 1ULL) | (1ULL << 38) | 0x1234ULL));
+    /* ARM64 39-bit TTBR1 lower half (Linux linear map) & TTBR0 upper half (user stack) */
+    CHECK(age_arm64_pt_is_canonical(&config, 0xffffff8000001234ULL));
+    CHECK(age_arm64_pt_is_canonical(&config, 0x0000007f00001234ULL));
     CHECK(!age_arm64_pt_is_canonical(&config, 1ULL << 39));
 
     memory.failure = AGE_EPERM;

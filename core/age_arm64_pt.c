@@ -47,16 +47,14 @@ bool age_arm64_pt_is_canonical(const struct age_arm64_pt_config *config,
                                  uint64_t virtual_address)
 {
     uint64_t low_mask;
-    uint64_t sign_mask;
 
     if (age_arm64_pt_validate_config(config) != AGE_OK ||
         config->va_bits >= 64U)
         return false;
     low_mask = (1ULL << config->va_bits) - 1ULL;
-    sign_mask = 1ULL << (config->va_bits - 1U);
-    if (virtual_address & sign_mask)
-        return (virtual_address & ~low_mask) == ~low_mask;
-    return (virtual_address & ~low_mask) == 0;
+    /* ARMv8 TTBR0 uses upper bits all-0; TTBR1 uses upper bits all-1. */
+    return (virtual_address & ~low_mask) == 0ULL ||
+           (virtual_address & ~low_mask) == ~low_mask;
 }
 
 static uint32_t age_arm64_index(const struct age_arm64_pt_config *config,
