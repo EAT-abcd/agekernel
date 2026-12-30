@@ -450,6 +450,79 @@ static int read_va(struct age_ipc_region *ipc, unsigned pid, uint64_t va,
 	return (int)done;
 }
 
+static int parse_hex_bytes(const char *hex, uint8_t *out, uint32_t max_bytes,
+			   uint32_t *out_len)
+{
+	size_t slen = strlen(hex);
+	uint32_t count = 0;
+	size_t i = 0;
+
+	while (i < slen) {
+		char c1 = hex[i];
+		int hi, lo;
+
+		if (c1 == ':' || c1 == '-' || c1 == ' ') {
+			++i;
+			continue;
+		}
+		if (i + 1 >= slen || count >= max_bytes)
+			return -1;
+		char c2 = hex[i + 1];
+		hi = (c1 >= '0' && c1 <= '9') ? (c1 - '0') :
+		     (c1 >= 'a' && c1 <= 'f') ? (c1 - 'a' + 10) :
+		     (c1 >= 'A' && c1 <= 'F') ? (c1 - 'A' + 10) : -1;
+		lo = (c2 >= '0' && c2 <= '9') ? (c2 - '0') :
+		     (c2 >= 'a' && c2 <= 'f') ? (c2 - 'a' + 10) :
+		     (c2 >= 'A' && c2 <= 'F') ? (c2 - 'A' + 10) : -1;
+		if (hi < 0 || lo < 0)
+			return -1;
+		out[count++] = (uint8_t)((hi << 4) | lo);
+		i += 2;
+	}
+	*out_len = count;
+	return 0;
+}
+
+static int resolve_service(struct age_ipc_region *ipc, const char *spec,
+			   struct age_uuid *uuid_out, uint32_t *ver_out)
+{
+	uint32_t parsed = 0;
+	struct age_ipc_service_list_request req;
+	struct age_ipc_service_list_response resp;
+	struct age_ipc_service_info entry;
+	uint32_t cap = 32U;
+	uint32_t total = sizeof(resp) + cap * sizeof(entry);
+	uint32_t resp_size = total;
+	uint32_t offset;
+	age_status_t st;
+
+	if (parse_hex_bytes(spec, uuid_out->bytes, 16U, &parsed) == 0 &&
+	    parsed == 16U) {
+		*ver_out = 0x00010000U;
+		return 0;
+	}
+	memset(&req, 0, sizeof(req));
+	req.max_entries = cap;
+	st = mailbox_call(ipc, AGE_IPC_SERVICE_LIST, &req, sizeof(req),
+			  NULL, total, &resp_size);
+	if (st != AGE_OK || resp_size < sizeof(resp))
+		return -1;
+	memcpy(&resp, ipc->control_data, sizeof(resp));
+	offset = (uint32_t)sizeof(resp);
+	for (uint32_t i = 0; i < resp.entry_count && i < cap;
+	     ++i, offset += (uint32_t)sizeof(entry)) {
+		if (offset + sizeof(entry) > resp_size)
+			break;
+		memcpy(&entry, ipc->control_data + offset, sizeof(entry));
+		if (!strcmp(entry.name, spec)) {
+			*uuid_out = entry.uuid;
+			*ver_out = entry.interface_version;
+			return 0;
+		}
+	}
+	return -1;
+}
+
 int main(int argc, char **argv)
 {
 	struct age_ipc_region *ipc;
@@ -1163,6 +1236,110 @@ int main(int argc, char **argv)
 		status = mailbox_call(ipc, AGE_IPC_XOX_UNLOAD, &module_id,
 				      sizeof(module_id), NULL, 0U, NULL);
 		printf("unload status=%d\n", status);
+		close_window(ipc);
+		return status == AGE_OK ? 0 : 1;
+	}
+
+	if (!strcmp(command, "physpoke")) {
+		uint64_t pa;
+		uint8_t bytes[4096];
+		uint32_t blen = 0;
+
+		if (argc != 4 || parse_hex_bytes(argv[3], bytes, sizeof(bytes), &blen) != 0 || !blen) {
+			fprintf(stderr, "usage: %s physpoke <pa> <hex-bytes>\n", argv[0]);
+			close_window(ipc);
+			return 2;
+		}
+		pa = strtoull(argv[2], NULL, 0);
+		status = phys_write(ipc, pa, bytes, blen);
+		printf("physpoke pa=%#llx len=%u status=%d\n",
+		       (unsigned long long)pa, blen, status);
+		close_window(ipc);
+		return status == AGE_OK ? 0 : 1;
+	}
+
+	if (!strcmp(command, "call")) {
+		struct age_uuid svc_uuid;
+		uint32_t min_ver = 0x00010000U;
+		uint32_t method_id;
+		uint8_t *req_buf = NULL;
+		uint32_t payload_len = 0;
+		uint32_t resp_cap = 65536U;
+		uint8_t *resp_buf = NULL;
+		struct age_ipc_service_call hdr;
+
+		if (argc < 4 || argc > 5) {
+			fprintf(stderr, "usage: %s call <name|uuid> <method_id> [hex|@file]\n",
+				argv[0]);
+			close_window(ipc);
+			return 2;
+		}
+		if (resolve_service(ipc, argv[2], &svc_uuid, &min_ver) != 0) {
+			printf("call error: unknown service %s\n", argv[2]);
+			close_window(ipc);
+			return 1;
+		}
+		method_id = (uint32_t)strtoul(argv[3], NULL, 0);
+		if (argc == 5 && argv[4][0] == '@') {
+			struct stat st;
+			int fd = open(argv[4] + 1, O_RDONLY | O_CLOEXEC);
+
+			if (fd < 0 || fstat(fd, &st) != 0 || st.st_size < 0 ||
+			    (uint64_t)st.st_size > 1024U * 1024U) {
+				printf("call error: cannot read %s\n", argv[4] + 1);
+				if (fd >= 0)
+					close(fd);
+				close_window(ipc);
+				return 1;
+			}
+			payload_len = (uint32_t)st.st_size;
+			req_buf = malloc(sizeof(hdr) + payload_len);
+			if (!req_buf || (payload_len && read(fd, req_buf + sizeof(hdr), payload_len) != (ssize_t)payload_len)) {
+				printf("call error: short read\n");
+				free(req_buf);
+				close(fd);
+				close_window(ipc);
+				return 1;
+			}
+			close(fd);
+		} else if (argc == 5) {
+			uint32_t max_hex = (uint32_t)(strlen(argv[4]) / 2U + 1U);
+
+			req_buf = malloc(sizeof(hdr) + max_hex);
+			if (!req_buf || parse_hex_bytes(argv[4], req_buf + sizeof(hdr),
+							max_hex, &payload_len) != 0) {
+				printf("call error: invalid hex payload\n");
+				free(req_buf);
+				close_window(ipc);
+				return 1;
+			}
+		} else {
+			req_buf = malloc(sizeof(hdr));
+		}
+		resp_buf = malloc(resp_cap);
+		if (!req_buf || !resp_buf) {
+			free(req_buf);
+			free(resp_buf);
+			close_window(ipc);
+			return 1;
+		}
+		memset(&hdr, 0, sizeof(hdr));
+		hdr.service_uuid = svc_uuid;
+		hdr.minimum_version = min_ver;
+		hdr.method_id = method_id;
+		hdr.request_size = payload_len;
+		hdr.response_capacity = resp_cap;
+		memcpy(req_buf, &hdr, sizeof(hdr));
+		response_size = resp_cap;
+		status = mailbox_call(ipc, AGE_IPC_SERVICE_CALL, req_buf,
+				      (uint32_t)(sizeof(hdr) + payload_len),
+				      resp_buf, resp_cap, &response_size);
+		printf("call service=%s method=%u status=%d resp_len=%u\n",
+		       argv[2], method_id, status, response_size);
+		if (status == AGE_OK && response_size)
+			hexdump(resp_buf, response_size < 256U ? response_size : 256U);
+		free(req_buf);
+		free(resp_buf);
 		close_window(ipc);
 		return status == AGE_OK ? 0 : 1;
 	}

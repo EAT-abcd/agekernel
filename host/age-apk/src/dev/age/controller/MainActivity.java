@@ -101,6 +101,7 @@ public final class MainActivity extends Activity {
     private List<AgeBridge.Service> lastServices = new ArrayList<>();
     private String lastError;
     private String rootUid = "";
+    private boolean bridgeDeployed;
     private String lastAction = "";
     private boolean restoring;
 
@@ -324,9 +325,10 @@ public final class MainActivity extends Activity {
                         rootUid.isEmpty() ? Ui.ERR : Ui.OK,
                         rootUid.isEmpty() ? Ui.ERR_BG : Ui.OK_BG));
         kit.statusRow(channelBody, getString(R.string.label_bridge),
-                kit.chip(getString(bridge.deployed()
+                kit.chip(getString(bridgeDeployed
                                 ? R.string.value_deployed : R.string.value_missing),
-                        Ui.TEXT, Ui.WARN_BG));
+                        bridgeDeployed ? Ui.OK : Ui.TEXT,
+                        bridgeDeployed ? Ui.OK_BG : Ui.WARN_BG));
         if (!lastAction.isEmpty()) {
             kit.row(channelBody, "", lastAction, Ui.MUTED);
         }
@@ -833,12 +835,16 @@ public final class MainActivity extends Activity {
     }
 
     private void afterAction() {
-        AgeBridge.Status status = tryStatus();
-        List<AgeBridge.Module> modules = tryModules();
-        List<AgeBridge.Service> services = tryServices();
+        boolean deployed = bridge.deployed();
+        String[] statusErr = new String[1];
+        AgeBridge.Status status = tryStatus(statusErr);
+        List<AgeBridge.Module> modules = status != null ? tryModules() : new ArrayList<>();
+        List<AgeBridge.Service> services = status != null ? tryServices() : new ArrayList<>();
         ui.post(() -> {
-            apply(status, modules, services, status == null
-                    ? getString(R.string.not_connected) : null);
+            bridgeDeployed = deployed;
+            apply(status, modules, services, status != null ? null
+                    : (statusErr[0] != null && !statusErr[0].isEmpty()
+                            ? statusErr[0] : getString(R.string.not_connected)));
             Toast.makeText(this, lastAction, Toast.LENGTH_SHORT).show();
         });
     }
@@ -846,22 +852,53 @@ public final class MainActivity extends Activity {
     private void refresh() {
         worker.execute(() -> {
             String identity = bridge.readIdentity();
-            AgeBridge.Status status = tryStatus();
-            List<AgeBridge.Module> modules = tryModules();
-            List<AgeBridge.Service> services = tryServices();
+            boolean deployed = !identity.isEmpty() && bridge.deployed();
+            String[] statusErr = new String[1];
+            AgeBridge.Status status = null;
+            if (!identity.isEmpty()) {
+                if (!deployed) {
+                    try {
+                        bridge.deploy();
+                        deployed = bridge.deployed();
+                    } catch (IOException error) {
+                        statusErr[0] = error.getMessage();
+                    }
+                }
+                status = tryStatus(statusErr);
+                if (status == null && deployed && !bridge.ringMapLoaded()) {
+                    try {
+                        bridge.ensureRingMap();
+                        status = tryStatus(statusErr);
+                    } catch (IOException error) {
+                        statusErr[0] = error.getMessage();
+                    }
+                }
+            } else {
+                statusErr[0] = getString(R.string.root_denied);
+            }
+            List<AgeBridge.Module> modules = status != null ? tryModules() : new ArrayList<>();
+            List<AgeBridge.Service> services = status != null ? tryServices() : new ArrayList<>();
+            final boolean finalDeployed = deployed;
+            final AgeBridge.Status finalStatus = status;
+            final String finalErr = statusErr[0];
             ui.post(() -> {
                 rootUid = identity;
-                apply(status, modules, services, status == null
-                        ? getString(R.string.not_connected) : null);
-                autoRestore(status);
+                bridgeDeployed = finalDeployed;
+                apply(finalStatus, modules, services, finalStatus != null ? null
+                        : (finalErr != null && !finalErr.isEmpty()
+                                ? finalErr : getString(R.string.not_connected)));
+                autoRestore(finalStatus);
             });
         });
     }
 
-    private AgeBridge.Status tryStatus() {
+    private AgeBridge.Status tryStatus(String[] errorOut) {
         try {
             return bridge.status();
         } catch (IOException error) {
+            if (errorOut != null && errorOut.length > 0) {
+                errorOut[0] = error.getMessage();
+            }
             return null;
         }
     }

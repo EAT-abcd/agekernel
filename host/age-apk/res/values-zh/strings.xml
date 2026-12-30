@@ -49,5 +49,6 @@
     <string name="upload_failed">上传失败</string>
     <string name="uninstall_failed">卸载失败</string>
     <string name="deploy_failed">部署失败</string>
+    <string name="root_denied">root 未授权</string>
     <string name="not_connected">未连接 AGE</string>
 </resources>

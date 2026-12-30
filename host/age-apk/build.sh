@@ -28,6 +28,11 @@ echo "==> native bridge"
 	-I "$ROOT/include" -I "$ROOT" \
 	"$ROOT/host/age-ring/age_bridge.c" -o "$OUT/assets/age_bridge"
 
+if [ -n "${RINGMAP_KO:-}" ] && [ -f "$RINGMAP_KO" ]; then
+	echo "==> bundle ringmap ko: $RINGMAP_KO"
+	cp "$RINGMAP_KO" "$OUT/assets/age_ring_map.ko"
+fi
+
 echo "==> aapt2 compile"
 "$BT/aapt2" compile --dir "$ROOT/host/age-apk/res" -o "$OUT/res.zip"
 
