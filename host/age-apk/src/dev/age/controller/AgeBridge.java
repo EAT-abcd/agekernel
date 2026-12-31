@@ -29,8 +29,12 @@ import java.util.concurrent.TimeUnit;
 final class AgeBridge {
     static final String DEVICE_PATH = "/data/local/tmp/age_bridge";
     static final String RINGMAP_ASSET = "age_ring_map.ko";
-    static final String RINGMAP_ASSET_5 = "age_ring_map_5.ko";
-    static final String RINGMAP_ASSET_6 = "age_ring_map_6.ko";
+    static final String RINGMAP_ASSET_54 = "age_ring_map_5.4.ko";
+    static final String RINGMAP_ASSET_510 = "age_ring_map_5.10.ko";
+    static final String RINGMAP_ASSET_515 = "age_ring_map_5.15.ko";
+    static final String RINGMAP_ASSET_66 = "age_ring_map_6.6.ko";
+    static final String RINGMAP_ASSET_612 = "age_ring_map_6.12.ko";
+    static final String RINGMAP_ASSET_618 = "age_ring_map_6.18.ko";
     static final String RINGMAP_PATH = "/data/local/tmp/age/age_ring_map.ko";
     private static final int TIMEOUT_SECONDS = 20;
 
@@ -164,11 +168,23 @@ final class AgeBridge {
 
     private String ringMapAssetName() {
         String release = kernelRelease();
-        if (release.startsWith("5.")) {
-            return RINGMAP_ASSET_5;
+        if (release.startsWith("5.4.")) {
+            return RINGMAP_ASSET_54;
         }
-        if (release.startsWith("6.")) {
-            return RINGMAP_ASSET_6;
+        if (release.startsWith("5.10.")) {
+            return RINGMAP_ASSET_510;
+        }
+        if (release.startsWith("5.15.")) {
+            return RINGMAP_ASSET_515;
+        }
+        if (release.startsWith("6.6.")) {
+            return RINGMAP_ASSET_66;
+        }
+        if (release.startsWith("6.12.")) {
+            return RINGMAP_ASSET_612;
+        }
+        if (release.startsWith("6.18.")) {
+            return RINGMAP_ASSET_618;
         }
         return null;
     }

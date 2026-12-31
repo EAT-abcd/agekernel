@@ -33,7 +33,8 @@ if [ -n "${RINGMAP_KO:-}" ] && [ -f "$RINGMAP_KO" ]; then
 	cp "$RINGMAP_KO" "$OUT/assets/age_ring_map.ko"
 fi
 
-for lkm in age_ring_map_5.ko age_ring_map_6.ko; do
+for lkm in age_ring_map_5.4.ko age_ring_map_5.10.ko age_ring_map_5.15.ko \
+        age_ring_map_6.6.ko age_ring_map_6.12.ko age_ring_map_6.18.ko; do
 	if [ -f "$ROOT/host/age-apk/lkm/$lkm" ]; then
 		echo "==> bundle $lkm"
 		cp "$ROOT/host/age-apk/lkm/$lkm" "$OUT/assets/$lkm"
