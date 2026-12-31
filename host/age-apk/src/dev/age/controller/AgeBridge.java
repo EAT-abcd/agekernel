@@ -29,7 +29,6 @@ import java.util.concurrent.TimeUnit;
 final class AgeBridge {
     static final String DEVICE_PATH = "/data/local/tmp/age_bridge";
     static final String RINGMAP_ASSET = "age_ring_map.ko";
-    static final String RINGMAP_ASSET_54 = "age_ring_map_5.4.ko";
     static final String RINGMAP_ASSET_510 = "age_ring_map_5.10.ko";
     static final String RINGMAP_ASSET_515 = "age_ring_map_5.15.ko";
     static final String RINGMAP_ASSET_66 = "age_ring_map_6.6.ko";
@@ -168,9 +167,6 @@ final class AgeBridge {
 
     private String ringMapAssetName() {
         String release = kernelRelease();
-        if (release.startsWith("5.4.")) {
-            return RINGMAP_ASSET_54;
-        }
         if (release.startsWith("5.10.")) {
             return RINGMAP_ASSET_510;
         }
