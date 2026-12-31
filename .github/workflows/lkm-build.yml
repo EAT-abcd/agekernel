@@ -1,9 +1,8 @@
 name: lkm-build
 
-# Builds the age_ring_map.ko LKM for kernel 5.x and 6.x families. The APK
-# prefers SA and only loads this LKM when SA is unavailable; the module is
-# selected by `uname -r` major version, its vermagic is patched to the exact
-# running kernel release, and then insmod runs on first launch.
+# Builds age_ring_map.ko for 5.x and 6.x GKI kernels using the same prebuilt
+# DDK container flow as android-paradise: no kernel vmlinux build, only the
+# external module against the DDK kernel tree and Module.symvers.
 
 on:
   workflow_dispatch:
@@ -17,79 +16,46 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: age_ring_map_5
-            kernel_branch: android12-5.10
+            kmi: android12-5.10
             source: host/linux-6.6/ringmap
-            toolchain: gcc
-            use_device_config: '0'
           - name: age_ring_map_6
-            kernel_branch: android16-6.12
+            kmi: android16-6.12
             source: host/linux-6.12/ringmap
-            toolchain: llvm
-            use_device_config: '1'
     steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+            /usr/local/.ghcup /usr/local/swift /opt/hostedtoolcache/CodeQL || true
+          docker image prune --all --force
+
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install build dependencies
+      - name: Pull and start DDK container
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev \
-            clang lld llvm make rsync libdw-dev dwarves zstd \
-            gcc-aarch64-linux-gnu
-
-      - name: Fetch kernel ${{ matrix.kernel_branch }}
-        run: |
-          git clone --depth=1 --branch "${{ matrix.kernel_branch }}" \
-            https://android.googlesource.com/kernel/common kernel
-
-      - name: Configure kernel
-        run: |
-          if [ "${{ matrix.toolchain }}" = "llvm" ]; then
-            MAKE_ARGS="ARCH=arm64 LLVM=1"
-          else
-            MAKE_ARGS="ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-"
-          fi
-          if [ "${{ matrix.use_device_config }}" = "1" ]; then
-            cp host/pkvm-el2/device/config.plr110 kernel/.config
-          else
-            make -C kernel $MAKE_ARGS gki_defconfig
-          fi
-          kernel/scripts/config --file kernel/.config \
-            -d TRIM_UNUSED_KSYMS -d UNUSED_KSYMS_WHITELIST || true
-          make -C kernel $MAKE_ARGS olddefconfig
-          : > kernel/protected_module_names_list
-          make -C kernel $MAKE_ARGS -j"$(nproc)" modules_prepare
-
-      - name: Build vmlinux for Module.symvers
-        run: |
-          if [ "${{ matrix.toolchain }}" = "llvm" ]; then
-            MAKE_ARGS="ARCH=arm64 LLVM=1"
-          else
-            MAKE_ARGS="ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-"
-          fi
-          make -C kernel $MAKE_ARGS -j"$(nproc)" vmlinux
-          if [ ! -s kernel/Module.symvers ] && [ -s kernel/vmlinux.symvers ]; then
-            cp kernel/vmlinux.symvers kernel/Module.symvers
-          fi
-          test -s kernel/Module.symvers || { echo 'no Module.symvers' >&2; exit 1; }
-          wc -l kernel/Module.symvers
+          DDK_IMAGE="ghcr.io/ylarod/ddk:${{ matrix.kmi }}-20260828"
+          docker pull "$DDK_IMAGE"
+          docker run --detach --name ddk --privileged \
+            --volume "$GITHUB_WORKSPACE:/github/workspace" \
+            --workdir /github/workspace \
+            "$DDK_IMAGE" sleep infinity
 
       - name: Build ringmap module
         run: |
-          if [ "${{ matrix.toolchain }}" = "llvm" ]; then
-            MAKE_ARGS="ARCH=arm64 LLVM=1"
-          else
-            MAKE_ARGS="ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-"
-          fi
-          make -C kernel M="$PWD/${{ matrix.source }}" \
-            $MAKE_ARGS -j"$(nproc)" modules
+          docker exec ddk bash -euo pipefail -c '
+            if [ -f "$KERNEL_SRC/.config" ]; then
+              sed -i "s/CONFIG_DEBUG_INFO_BTF=y/CONFIG_DEBUG_INFO_BTF=n/g" "$KERNEL_SRC/.config"
+            fi
+            make -C "$KERNEL_SRC" M=/github/workspace/${{ matrix.source }} \
+              ARCH=arm64 LLVM=1 CONFIG_DEBUG_INFO_BTF=n modules
+          '
           mkdir -p artifacts
           cp "${{ matrix.source }}/age_ring_map.ko" \
             "artifacts/${{ matrix.name }}.ko"
@@ -103,3 +69,7 @@ jobs:
           name: ${{ matrix.name }}
           path: artifacts/${{ matrix.name }}.ko
           if-no-files-found: error
+
+      - name: Clean up DDK container
+        if: always()
+        run: docker rm --force ddk || true

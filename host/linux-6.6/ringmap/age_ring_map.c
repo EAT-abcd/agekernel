@@ -16,6 +16,7 @@
 #include <linux/list.h>
 #include <linux/mm.h>
 #include <linux/module.h>
+#include <linux/version.h>
 #include <linux/moduleparam.h>
 
 #ifndef AGE_IPC_PHYS
@@ -81,7 +82,11 @@ static int age_ring_mmap(struct file *file, struct vm_area_struct *vma)
 	if (vma->vm_flags & VM_EXEC)
 		return -EPERM;
 
+	#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
 	vm_flags_set(vma, VM_DONTEXPAND | VM_DONTDUMP | VM_DONTCOPY);
+	#else
+	vma->vm_flags |= VM_DONTEXPAND | VM_DONTDUMP | VM_DONTCOPY;
+	#endif
 	if (remap_pfn_range(vma, vma->vm_start,
 			    (ipc_phys >> PAGE_SHIFT) + vma->vm_pgoff,
 			    length, vma->vm_page_prot))
