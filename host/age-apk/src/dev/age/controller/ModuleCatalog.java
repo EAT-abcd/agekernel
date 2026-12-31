@@ -227,7 +227,7 @@ final class ModuleCatalog {
         connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
         connection.setReadTimeout(READ_TIMEOUT_MS);
         connection.setInstanceFollowRedirects(true);
-        connection.setRequestProperty("User-Agent", "AGE-Controller/0.1.1");
+        connection.setRequestProperty("User-Agent", "AGE-Controller/0.1.2");
         connection.setRequestProperty("Accept", "*/*");
         connection.setRequestProperty("Accept-Encoding", "identity");
         return connection;
