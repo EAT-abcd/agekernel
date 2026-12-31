@@ -1,0 +1,81 @@
+name: lkm-build
+
+# Builds the age_ring_map.ko LKM for kernel 5.x and 6.x families. The APK
+# selects the matching module by `uname -r` major version, patches its
+# vermagic to the exact running kernel release and loads it on first launch.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/lkm-build.yml'
+      - 'host/linux-*/ringmap/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: age_ring_map_5
+            kernel_branch: android12-5.10
+            source: host/linux-6.6/ringmap
+            use_device_config: '0'
+          - name: age_ring_map_6
+            kernel_branch: android16-6.12
+            source: host/linux-6.12/ringmap
+            use_device_config: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev \
+            clang lld llvm make rsync libdw-dev dwarves zstd
+
+      - name: Fetch kernel ${{ matrix.kernel_branch }}
+        run: |
+          git clone --depth=1 --branch "${{ matrix.kernel_branch }}" \
+            https://android.googlesource.com/kernel/common kernel
+
+      - name: Configure kernel
+        run: |
+          if [ "${{ matrix.use_device_config }}" = "1" ]; then
+            cp host/pkvm-el2/device/config.plr110 kernel/.config
+          else
+            make -C kernel ARCH=arm64 LLVM=1 gki_defconfig
+          fi
+          make -C kernel ARCH=arm64 LLVM=1 olddefconfig
+          : > kernel/protected_module_names_list
+          make -C kernel ARCH=arm64 LLVM=1 -j"$(nproc)" modules_prepare
+
+      - name: Build vmlinux for Module.symvers
+        run: |
+          make -C kernel ARCH=arm64 LLVM=1 -j"$(nproc)" vmlinux
+          test -s kernel/Module.symvers || { echo 'no Module.symvers' >&2; exit 1; }
+          wc -l kernel/Module.symvers
+
+      - name: Build ringmap module
+        run: |
+          make -C kernel M="$PWD/${{ matrix.source }}" \
+            ARCH=arm64 LLVM=1 -j"$(nproc)" modules
+          mkdir -p artifacts
+          cp "${{ matrix.source }}/age_ring_map.ko" \
+            "artifacts/${{ matrix.name }}.ko"
+          ls -l "artifacts/${{ matrix.name }}.ko"
+          strings -a "artifacts/${{ matrix.name }}.ko" | \
+            grep -m2 'vermagic=' || true
+
+      - name: Upload module
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: artifacts/${{ matrix.name }}.ko
+          if-no-files-found: error
