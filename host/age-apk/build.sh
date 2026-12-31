@@ -113,17 +113,18 @@ with open(output, "w", encoding="utf-8") as handle:
 PY
 
 "$CC" --target=aarch64-linux-android30 -shared -fPIC -O2 \
-	-Wall -Wextra -Werror \
-	-DAGEBOOTPATCH_EMBEDDED_PAYLOAD=1 \
-	-DAGEBOOTPATCH_DEFAULT_KERNEL_BASE="${KERNEL_BASE_ADDR}ULL" \
-	-DAGEBOOTPATCH_DEFAULT_AGE_LOAD_ADDR="${AGE_LOAD_ADDR}ULL" \
-	-DAGEBOOTPATCH_DEFAULT_KERNEL_WINDOW="${MAX_KERNEL_SIZE}ULL" \
-	-I "$ROOT/host/age-bootpatch" \
-	"$ROOT/host/age-bootpatch/agebootpatch.c" \
-	"$ROOT/host/age-bootpatch/agebootpatch_jni.c" \
-	"$PAYLOAD_ASM" \
-	-o "$OUT/lib/arm64-v8a/libagebootpatch.so" \
-	-Wl,-soname,libagebootpatch.so
+        -Wall -Wextra -Werror \
+        -DAGEBOOTPATCH_EMBEDDED_PAYLOAD=1 \
+        -DAGEBOOTPATCH_DEFAULT_KERNEL_BASE="${KERNEL_BASE_ADDR}ULL" \
+        -DAGEBOOTPATCH_DEFAULT_AGE_LOAD_ADDR="${AGE_LOAD_ADDR}ULL" \
+        -DAGEBOOTPATCH_DEFAULT_KERNEL_WINDOW="${MAX_KERNEL_SIZE}ULL" \
+        -I "$ROOT/host/age-bootpatch" -I "$ROOT/include" -I "$ROOT" \
+        "$ROOT/host/age-bootpatch/agebootpatch.c" \
+        "$ROOT/host/age-bootpatch/agebootpatch_jni.c" \
+        "$ROOT/host/age-bootpatch/agesa_jni.c" \
+        "$PAYLOAD_ASM" \
+        -o "$OUT/lib/arm64-v8a/libagebootpatch.so" \
+        -Wl,-soname,libagebootpatch.so
 
 echo "==> aapt2 compile"
 "$BT/aapt2" compile --dir "$ROOT/host/age-apk/res" -o "$OUT/res.zip"

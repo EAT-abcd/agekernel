@@ -61,6 +61,8 @@ jobs:
           else
             make -C kernel $MAKE_ARGS gki_defconfig
           fi
+          kernel/scripts/config --file kernel/.config \
+            -d TRIM_UNUSED_KSYMS -d UNUSED_KSYMS_WHITELIST || true
           make -C kernel $MAKE_ARGS olddefconfig
           : > kernel/protected_module_names_list
           make -C kernel $MAKE_ARGS -j"$(nproc)" modules_prepare
@@ -73,6 +75,9 @@ jobs:
             MAKE_ARGS="ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-"
           fi
           make -C kernel $MAKE_ARGS -j"$(nproc)" vmlinux
+          if [ ! -s kernel/Module.symvers ] && [ -s kernel/vmlinux.symvers ]; then
+            cp kernel/vmlinux.symvers kernel/Module.symvers
+          fi
           test -s kernel/Module.symvers || { echo 'no Module.symvers' >&2; exit 1; }
           wc -l kernel/Module.symvers
 

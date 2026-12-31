@@ -115,6 +115,7 @@ public final class MainActivity extends Activity {
     private String lastError;
     private String rootUid = "";
     private boolean bridgeDeployed;
+    private boolean saActive;
     private String lastAction = "";
     private boolean restoring;
     private String bootPatchStatus = "";
@@ -138,6 +139,11 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         kit = new Ui(this);
         bridge = new AgeBridge(this);
+        try {
+            SaNative.prepare();
+        } catch (IOException ignored) {
+            // SA unavailable; LKM fallback still works after root deploy.
+        }
         store = new ModuleStore(this);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         getWindow().setStatusBarColor(Ui.BG);
@@ -523,6 +529,10 @@ public final class MainActivity extends Activity {
                     lastStatus.number("heap_available"), lastStatus.number("heap_size"));
             content.addView(memoryCard);
             kit.animateItemIn(memoryCard, order++);
+        }
+
+        if (saActive) {
+            return;
         }
 
         LinearLayout channelCard = kit.card();
@@ -1424,43 +1434,61 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         worker.execute(() -> {
-            String identity = bridge.readIdentity();
-            boolean deployed = !identity.isEmpty() && bridge.deployed();
             String[] statusErr = new String[1];
             AgeBridge.Status status = null;
+            String identity = "";
+            boolean deployed = false;
+            bridge.resetSa();
             bridge.setModeAuto();
-            if (!identity.isEmpty()) {
-                if (!deployed) {
-                    try {
-                        bridge.deploy();
-                        deployed = bridge.deployed();
-                    } catch (IOException error) {
-                        statusErr[0] = error.getMessage();
+            try {
+                status = bridge.saStatus();
+            } catch (IOException saError) {
+                statusErr[0] = saError.getMessage();
+            }
+            if (status == null) {
+                identity = bridge.readIdentity();
+                deployed = !identity.isEmpty() && bridge.deployed();
+                if (!identity.isEmpty()) {
+                    if (!deployed) {
+                        try {
+                            bridge.deploy();
+                            deployed = bridge.deployed();
+                        } catch (IOException error) {
+                            statusErr[0] = error.getMessage();
+                        }
                     }
+                    if (deployed) {
+                        bridge.setModeFromStatus("LKM");
+                        status = tryStatus(statusErr);
+                        if (status == null && !bridge.ringMapLoaded()
+                                && bridge.tryEnsureRingMap()) {
+                            bridge.setModeFromStatus("LKM");
+                            status = tryStatus(statusErr);
+                        }
+                    }
+                } else if (statusErr[0] == null || statusErr[0].isEmpty()) {
+                    statusErr[0] = getString(R.string.root_denied);
                 }
-                status = tryStatus(statusErr);
-                if (status != null) {
+            }
+            final boolean usedSa = status != null
+                    && "SA".equals(status.values.get("mode"));
+            if (status != null) {
+                if (usedSa) {
+                    bridge.useSaMode();
+                } else {
                     bridge.setModeFromStatus(status.values.get("mode"));
                 }
-                if (status == null && deployed && !bridge.ringMapLoaded()
-                        && bridge.tryEnsureRingMap()) {
-                    bridge.setModeFromStatus("LKM");
-                    status = tryStatus(statusErr);
-                }
-                if (status != null) {
-                    bridge.setModeFromStatus(status.values.get("mode"));
-                }
-            } else {
-                statusErr[0] = getString(R.string.root_denied);
             }
             List<AgeBridge.Module> modules = status != null ? tryModules() : new ArrayList<>();
             List<AgeBridge.Service> services = status != null ? tryServices() : new ArrayList<>();
             final boolean finalDeployed = deployed;
             final AgeBridge.Status finalStatus = status;
             final String finalErr = statusErr[0];
+            final String finalIdentity = identity;
             ui.post(() -> {
-                rootUid = identity;
+                rootUid = finalIdentity;
                 bridgeDeployed = finalDeployed;
+                saActive = usedSa;
                 apply(finalStatus, modules, services, finalStatus != null ? null
                         : (finalErr != null && !finalErr.isEmpty()
                                 ? finalErr : getString(R.string.not_connected)));

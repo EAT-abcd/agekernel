@@ -110,9 +110,22 @@ final class AgeBridge {
     private final Context context;
     private String kernelReleaseCache;
     private String mode = "auto";
+    private boolean useSa;
 
     AgeBridge(Context context) {
         this.context = context;
+    }
+
+    void resetSa() {
+        useSa = false;
+    }
+
+    void useSaMode() {
+        useSa = true;
+    }
+
+    boolean usingSa() {
+        return useSa;
     }
 
     void setModeAuto() {
@@ -388,10 +401,11 @@ final class AgeBridge {
     }
 
     List<Service> services() throws IOException {
-        Result result = su(bridgeCommand("services"));
+        String output = useSa ? SaNative.services()
+                : su(bridgeCommand("services")).output;
         List<Service> services = new ArrayList<>();
         Service pending = null;
-        for (String line : result.output.split("\n")) {
+        for (String line : output.split("\n")) {
             String trimmed = line.trim();
             if (trimmed.startsWith("name=") && pending != null) {
                 pending.name = trimmed.substring(5).trim();
@@ -449,10 +463,9 @@ final class AgeBridge {
         return services;
     }
 
-    Status status() throws IOException {
-        Result result = su(bridgeCommand("status"));
+    private static Status parseStatusText(String output) {
         Status status = new Status();
-        for (String line : result.output.split("\n")) {
+        for (String line : output.split("\n")) {
             int split = line.indexOf('=');
             if (split <= 0) {
                 continue;
@@ -460,6 +473,25 @@ final class AgeBridge {
             status.values.put(line.substring(0, split).trim(),
                     line.substring(split + 1).trim());
         }
+        return status;
+    }
+
+    Status saStatus() throws IOException {
+        String output = SaNative.status();
+        Status status = parseStatusText(output);
+        if (!status.has("runtime")) {
+            throw new IOException(output.trim());
+        }
+        useSa = true;
+        return status;
+    }
+
+    Status status() throws IOException {
+        if (useSa) {
+            return saStatus();
+        }
+        Result result = su(bridgeCommand("status"));
+        Status status = parseStatusText(result.output);
         if (!result.ok() || !status.has("runtime")) {
             throw new IOException(status.text("error", result.output.trim()));
         }
@@ -467,9 +499,17 @@ final class AgeBridge {
     }
 
     List<Module> modules() throws IOException {
-        Result result = su(bridgeCommand("list"));
+        String output;
+        boolean ok = true;
+        if (useSa) {
+            output = SaNative.list();
+        } else {
+            Result result = su(bridgeCommand("list"));
+            output = result.output;
+            ok = result.ok();
+        }
         List<Module> modules = new ArrayList<>();
-        for (String line : result.output.split("\n")) {
+        for (String line : output.split("\n")) {
             String trimmed = line.trim();
             if (!trimmed.startsWith("id=") || !trimmed.contains("name=")) {
                 continue;
@@ -496,14 +536,22 @@ final class AgeBridge {
             }
             modules.add(new Module(id, state, name));
         }
-        if (!result.ok() && modules.isEmpty()) {
-            throw new IOException(result.output.trim());
+        if (!ok && modules.isEmpty()) {
+            throw new IOException(output.trim());
         }
         return modules;
     }
 
     /** Upload a module image so AGE can verify, load and start it. */
     String load(File image) throws IOException {
+        if (useSa) {
+            byte[] data = readFile(image);
+            String output = SaNative.load(data).trim();
+            if (!output.startsWith("load status=0")) {
+                throw new IOException(explain(output));
+            }
+            return output;
+        }
         File cached = new File(context.getCacheDir(), "age_upload.xox");
         copyFile(image, cached);
         String staged = "/data/local/tmp/age_upload.xox";
@@ -517,6 +565,9 @@ final class AgeBridge {
 
     /** Ask bridge to load a module directly from a device path (must be root-readable). */
     String loadPath(String devicePath) throws IOException {
+        if (useSa) {
+            return load(new File(devicePath));
+        }
         Result result = su(bridgeCommand("load " + devicePath));
         String output = result.output.trim();
         if (!result.ok() || !output.startsWith("load status=0")) {
@@ -628,6 +679,13 @@ final class AgeBridge {
     }
 
     String unload(long moduleId) throws IOException {
+        if (useSa) {
+            String output = SaNative.unload(moduleId).trim();
+            if (!output.contains("unload status=0")) {
+                throw new IOException(explain(output));
+            }
+            return output;
+        }
         Result result = su(bridgeCommand("unload " + moduleId));
         String output = result.output.trim();
         if (!result.ok() || !output.contains("unload status=0")) {
