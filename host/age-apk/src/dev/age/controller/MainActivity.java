@@ -411,14 +411,19 @@ public final class MainActivity extends Activity {
         LinearLayout headline = kit.horizontal();
         headline.addView(kit.dot(ready ? Ui.OK : Ui.ERR, 10));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         gap.leftMargin = kit.dp(10);
         TextView headlineText = kit.bold(getString(ready
                 ? R.string.state_running : R.string.state_disconnected), 20f,
                 Ui.TEXT);
         headlineText.setLayoutParams(gap);
         headline.addView(headlineText);
+        if (lastStatus != null) {
+            String mode = lastStatus.values.get("mode");
+            if (mode != null && !mode.isEmpty()) {
+                headline.addView(kit.chip(mode, Ui.PRIMARY, 0xFF2A2440));
+            }
+        }
         body.addView(headline);
 
         if (lastStatus != null) {
@@ -1423,6 +1428,7 @@ public final class MainActivity extends Activity {
             boolean deployed = !identity.isEmpty() && bridge.deployed();
             String[] statusErr = new String[1];
             AgeBridge.Status status = null;
+            bridge.setModeAuto();
             if (!identity.isEmpty()) {
                 if (!deployed) {
                     try {
@@ -1433,13 +1439,16 @@ public final class MainActivity extends Activity {
                     }
                 }
                 status = tryStatus(statusErr);
-                if (status == null && deployed && !bridge.ringMapLoaded()) {
-                    try {
-                        bridge.ensureRingMap();
-                        status = tryStatus(statusErr);
-                    } catch (IOException error) {
-                        statusErr[0] = error.getMessage();
-                    }
+                if (status != null) {
+                    bridge.setModeFromStatus(status.values.get("mode"));
+                }
+                if (status == null && deployed && !bridge.ringMapLoaded()
+                        && bridge.tryEnsureRingMap()) {
+                    bridge.setModeFromStatus("LKM");
+                    status = tryStatus(statusErr);
+                }
+                if (status != null) {
+                    bridge.setModeFromStatus(status.values.get("mode"));
                 }
             } else {
                 statusErr[0] = getString(R.string.root_denied);

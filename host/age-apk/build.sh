@@ -33,6 +33,15 @@ if [ -n "${RINGMAP_KO:-}" ] && [ -f "$RINGMAP_KO" ]; then
 	cp "$RINGMAP_KO" "$OUT/assets/age_ring_map.ko"
 fi
 
+for lkm in age_ring_map_5.ko age_ring_map_6.ko; do
+	if [ -f "$ROOT/host/age-apk/lkm/$lkm" ]; then
+		echo "==> bundle $lkm"
+		cp "$ROOT/host/age-apk/lkm/$lkm" "$OUT/assets/$lkm"
+	else
+		echo "WARN: missing host/age-apk/lkm/$lkm" >&2
+	fi
+done
+
 echo "==> native boot patcher"
 AGE_PLATFORM_NAME="${AGE_PLATFORM:-plr110}"
 PLATFORM_FILE="$ROOT/platforms/$AGE_PLATFORM_NAME.mk"
