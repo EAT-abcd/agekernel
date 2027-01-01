@@ -1,0 +1,112 @@
+name: canoe-boot-build
+
+# 为 REDMI K90 Pro（SM8850 / 主板 canoe）编译 AGE 固件并打包成可 fastboot boot 的镜像。
+#
+# 说明：vendor kernel 与 boot header 不随仓库分发，因此由 workflow_dispatch 的
+# boot_template_url 传入一份原厂 boot.img 直链；构建机下载后从中取出 kernel，
+# 再把它嵌入 AGE 固件、回填进 boot v4 模板（去 AVB 签名）。
+#
+# 产物：out/boot_<platform>_age.img —— fastboot boot 直接可用（不写分区）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      boot_template_url:
+        description: "原厂 boot.img 直链（提供 vendor kernel 与 boot header）"
+        required: true
+        default: "https://aka.doubaocdn.com/s/KKKOk9mghe"
+      platform:
+        description: "平台配置名（platforms/<name>.mk）"
+        required: true
+        default: "canoe"
+      age_failover:
+        description: "AGE_FAILOVER：1=AGE 失败时交回 Linux（保底能进系统），0=失败即停"
+        required: true
+        default: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 安装工具链
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld llvm python3
+          if ! command -v llvm-objcopy >/dev/null; then
+            sudo ln -sf "$(ls /usr/lib/llvm-*/bin/llvm-objcopy | tail -1)" /usr/local/bin/llvm-objcopy
+          fi
+          rustup target add aarch64-unknown-none
+          clang --version | head -1
+          ld.lld --version | head -1
+          llvm-objcopy --version | head -1
+          python3 --version
+
+      - name: 取回原厂 boot.img 并取出 vendor kernel
+        run: |
+          curl -fL --retry 3 --retry-delay 5 -o stock_boot.img "${{ inputs.boot_template_url }}"
+          ls -l stock_boot.img
+          python3 - <<'PY'
+          import pathlib
+          import sys
+
+          sys.path.insert(0, "scripts")
+          from repack_boot_v4 import parse_boot_v4
+
+          blob = pathlib.Path("stock_boot.img").read_bytes()
+          image = parse_boot_v4(blob)
+          pathlib.Path("vendor_kernel.img").write_bytes(image.kernel)
+          print(f"kernel bytes: {len(image.kernel)}")
+          print(f"ramdisk bytes: {len(image.ramdisk)}")
+          print(f"signature size: {image.signature_size}")
+          PY
+
+      - name: 内存布局自检
+        run: |
+          make PLATFORM=${{ inputs.platform }} layout-check || \
+            echo "::warning::layout-check 未通过（缺少 abl/xbl_config 原始镜像时会跳过）"
+
+      - name: 编译 AGE 固件
+        run: |
+          make CC=clang LD=ld.lld OBJCOPY=llvm-objcopy \
+            PLATFORM=${{ inputs.platform }} \
+            AGE_FAILOVER=${{ inputs.age_failover }} \
+            KERNEL_IMAGE=vendor_kernel.img \
+            -j"$(nproc)" all
+
+      - name: 校验固件结构
+        run: |
+          python3 scripts/verify_arrogance_firmware.py arrogance_firmware.bin \
+            --outer outer_shell.bin --inner inner_shell.bin \
+            --kernel vendor_kernel.img
+
+      - name: 打包 boot 镜像（去 AVB 签名）
+        run: |
+          mkdir -p out
+          make CC=clang LD=ld.lld OBJCOPY=llvm-objcopy \
+            PLATFORM=${{ inputs.platform }} \
+            AGE_FAILOVER=${{ inputs.age_failover }} \
+            KERNEL_IMAGE=vendor_kernel.img \
+            BOOT_TEMPLATE=stock_boot.img \
+            BOOT_OUTPUT=out/boot_${{ inputs.platform }}_age.img \
+            unsigned-boot
+          cp arrogance_firmware.bin out/firmware_${{ inputs.platform }}.bin
+          cd out && sha256sum boot_${{ inputs.platform }}_age.img firmware_${{ inputs.platform }}.bin \
+            | tee SHA256SUMS.txt
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: boot-${{ inputs.platform }}-age
+          path: |
+            out/boot_${{ inputs.platform }}_age.img
+            out/firmware_${{ inputs.platform }}.bin
+            out/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
